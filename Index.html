@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>C4 MICU · Duty Roster</title>
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#4A7260">
+<!-- PWA manifest removed for iOS compatibility -->
+<script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #F6F7F6;
+    --card: #FFFFFF;
+    --text: #1E2923;
+    --muted: #64746B;
+    --border: #E2E7E4;
+    --accent: #4A7260;
+    --accent-soft: #EBF2EE;
+    --am-bg: #EBF4EE; --am-text: #275941; --am-border: #C5DFCE;
+    --pm-bg: #EEF3F8; --pm-text: #29527A; --pm-border: #C8D9EA;
+    --nt-bg: #F2EFF8; --nt-text: #4B387A; --nt-border: #D6CEEA;
+    --off-bg: #F4F4F3; --off-text: #6B7280; --off-border: #E2E4E3;
+    --sd-bg: #FDF5EA; --sd-text: #8A5319; --sd-border: #F2DCBE;
+    --lv-bg: #FDF0EE; --lv-text: #8E352E; --lv-border: #F2CECA;
+    --ws-bg: #F9EEF5; --ws-text: #7A3260; --ws-border: #E8C7DC;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; max-width: 100vw; overflow-x: hidden;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--bg); color: var(--text); font-size: 12px; line-height: 1.35; padding-bottom: 36px;
+  }
+  header {
+    background: var(--card); border-bottom: 1px solid var(--border); padding: 9px 12px 8px;
+    position: sticky; top: 0; z-index: 30; width: 100%;
+  }
+  .top-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .title-block { min-width: 0; flex: 1; }
+  .title-block h1 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title-block p { margin: 1px 0 0; font-size: 10px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-actions { display: flex; align-items: center; gap: 5px; flex-shrink: 0; }
+  .upload-btn {
+    display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--accent);
+    border: 1px solid var(--am-border); padding: 5px 8px; border-radius: 8px; font-size: 10.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+  }
+  .upload-btn input { display: none; }
+  .tabs {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 8px;
+    background: var(--bg); padding: 3px; border-radius: 9px; border: 1px solid var(--border);
+  }
+  .tab-btn { border: none; background: transparent; padding: 5px 4px; border-radius: 6px; font-size: 11px; font-weight: 600; color: var(--muted); cursor: pointer; transition: 0.15s; }
+  .tab-btn.active { background: var(--card); color: var(--accent); box-shadow: 0 1px 2px rgba(0,0,0,0.06); }
+  main { width: 100%; max-width: 640px; margin: 0 auto; padding: 9px 10px 14px; }
+  .search-box { position: relative; margin-bottom: 7px; }
+  .search-box input {
+    width: 100%; padding: 7px 10px 7px 30px; border-radius: 9px; border: 1px solid var(--border);
+    background: var(--card); font-size: 12px; color: var(--text); outline: none;
+  }
+  .search-box input:focus { border-color: var(--accent); }
+  .search-icon { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; pointer-events: none; }
+  .filter-pills { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 7px; scrollbar-width: none; }
+  .filter-pills::-webkit-scrollbar { display: none; }
+  .pill { border: 1px solid var(--border); background: var(--card); color: var(--muted); padding: 4px 9px; border-radius: 14px; font-size: 10.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .pill.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .staff-list { display: flex; flex-direction: column; gap: 5px; }
+  .staff-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; transition: transform 0.1s;
+  }
+  .staff-card:active { transform: scale(0.99); }
+  .staff-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .staff-no {
+    width: 24px; height: 24px; border-radius: 7px; background: var(--accent-soft); color: var(--accent);
+    font-size: 10.5px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .staff-info { min-width: 0; flex: 1; }
+  .staff-name { font-size: 12px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .staff-meta { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; margin-top: 2px; }
+  .tag { font-size: 9.5px; font-weight: 600; padding: 1px 5px; border-radius: 5px; background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+  .tag.spec { background: #F4F1FA; color: #543D82; border-color: #DED6F0; }
+  .shift-badge { font-size: 10px; font-weight: 700; padding: 3px 7px; border-radius: 7px; white-space: nowrap; border: 1px solid transparent; max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
+  .s-am { background: var(--am-bg); color: var(--am-text); border-color: var(--am-border); }
+  .s-pm { background: var(--pm-bg); color: var(--pm-text); border-color: var(--pm-border); }
+  .s-nt { background: var(--nt-bg); color: var(--nt-text); border-color: var(--nt-border); }
+  .s-off { background: var(--off-bg); color: var(--off-text); border-color: var(--off-border); }
+  .s-sd { background: var(--sd-bg); color: var(--sd-text); border-color: var(--sd-border); }
+  .s-lv { background: var(--lv-bg); color: var(--lv-text); border-color: var(--lv-border); }
+  .s-ws { background: var(--ws-bg); color: var(--ws-text); border-color: var(--ws-border); }
+  .detail-header { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 8px; }
+  .back-btn { border: 1px solid var(--border); background: var(--bg); color: var(--text); padding: 4px 9px; border-radius: 7px; font-size: 11px; font-weight: 600; cursor: pointer; margin-bottom: 7px; display: inline-flex; align-items: center; gap: 4px; }
+  .detail-name { font-size: 13px; font-weight: 700; margin: 0 0 4px; }
+  .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 8px; }
+  .stat-box { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 5px 3px; text-align: center; }
+  .stat-val { font-size: 12.5px; font-weight: 700; color: var(--text); }
+  .stat-lbl { font-size: 9px; color: var(--muted); }
+  .days-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 5px; }
+  .day-card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 7px 9px; display: flex; align-items: center; justify-content: space-between; gap: 4px; min-width: 0; }
+  .day-date { font-size: 11px; font-weight: 700; color: var(--text); }
+  .day-sub { font-size: 9.5px; color: var(--muted); }
+  .action-bar { display: flex; gap: 6px; margin-top: 10px; }
+  .btn-primary, .btn-secondary { flex: 1; padding: 8px; border-radius: 9px; font-size: 11.5px; font-weight: 700; border: none; cursor: pointer; }
+  .btn-primary { background: var(--accent); color: #fff; }
+  .btn-secondary { background: var(--card); color: var(--text); border: 1px solid var(--border); }
+  .day-selector { display: flex; gap: 5px; overflow-x: auto; padding-bottom: 5px; margin-bottom: 8px; scrollbar-width: none; }
+  .day-selector::-webkit-scrollbar { display: none; }
+  .date-chip { min-width: 44px; background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 5px 4px; text-align: center; cursor: pointer; flex-shrink: 0; }
+  .date-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .date-chip .d-day { font-size: 9px; opacity: 0.85; font-weight: 600; }
+  .date-chip .d-num { font-size: 11.5px; font-weight: 700; margin-top: 1px; }
+  .shift-group { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 7px; }
+  .orientee-group { background: #FAF7FF; border-color: #DED6F0; }
+  .orientee-pill { background: #F4F1FA !important; border-color: #D8CEF0 !important; color: #4A3278; }
+  .group-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .group-title { font-size: 11.5px; font-weight: 700; }
+  .group-count { font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 10px; background: var(--bg); }
+  .mini-names { display: flex; flex-wrap: wrap; gap: 4px; }
+  .mini-pill { font-size: 10.5px; padding: 3px 7px; border-radius: 6px; background: var(--bg); border: 1px solid var(--border); cursor: pointer; }
+  .toast {
+    position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); background: #1E2923; color: #fff;
+    padding: 7px 14px; border-radius: 18px; font-size: 11px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity 0.2s; z-index: 100; white-space: nowrap;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="top-row">
+    <div class="title-block">
+      <h1>C4 MICU · Duty Roster</h1>
+      <p id="periodLabel">20/12/2026 – 02/01/2027 (98 Staff)</p>
+    </div>
+    <div class="header-actions">
+      <button class="upload-btn" onclick="downloadSelf()" title="Save offline app" style="background:#FFF;color:var(--text);border-color:var(--border);">⬇️ Save</button>
+      <label class="upload-btn" title="Upload new Excel roster">
+        <span>📂 Excel</span>
+        <input type="file" id="excelInput" accept=".xlsx,.xls,.csv">
+      </label>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="staff">Staff Roster</button>
+    <button class="tab-btn" data-tab="daily">Daily View</button>
+    <button class="tab-btn" data-tab="summary">Summary</button>
+  </div>
+</header>
+
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+
+<script>
+const DEFAULT_DATES = [{"day": "SUN", "date": "20"}, {"day": "MON", "date": "21"}, {"day": "TUE", "date": "22"}, {"day": "WED", "date": "23"}, {"day": "THU", "date": "24"}, {"day": "FRI", "date": "25"}, {"day": "SAT", "date": "26"}, {"day": "SUN", "date": "27"}, {"day": "MON", "date": "28"}, {"day": "TUE", "date": "29"}, {"day": "WED", "date": "30"}, {"day": "THU", "date": "31"}, {"day": "FRI", "date": "01"}, {"day": "SAT", "date": "02"}];
+const DEFAULT_STAFF = [{"no": 1, "des": "CN", "name": "MRS. AMIRA ALSAID ALSAKKA", "boBefore": "6", "boAfter": "6", "rem": "", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2"]}, {"no": 2, "des": "SN", "name": "MRS. JOVELYN DE VILLA", "boBefore": "3", "boAfter": "3", "rem": "", "shifts": ["10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2"]}, {"no": 3, "des": "SN", "name": "MRS. SHEELA ROSE SEBASTIAN", "boBefore": "5", "boAfter": "3", "rem": "ECMO", "shifts": ["7-2", "7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "OFFᴿ", "OFFᴿ"]}, {"no": 4, "des": "SN", "name": "MRS. SHIJI K. THOMAS", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26", "ANNUAL LEAVE 22/11 - 31/12/26"]}, {"no": 5, "des": "SN", "name": "MRS. YVONNE GENODIA", "boBefore": "1", "boAfter": "0", "rem": "", "shifts": ["2-10", "2-10", "2-10", "OFF", "7-2ᴿ", "OFFᴿ", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2"]}, {"no": 6, "des": "SN", "name": "MRS. FATMA MARIAM BAHLAN", "boBefore": "1", "boAfter": "0", "rem": "ECMO", "shifts": ["2-10", "OFF", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2ᴿ", "OFFᴿ", "7-2"]}, {"no": 7, "des": "SN", "name": "MRS. SHIBY MATHEW", "boBefore": "1", "boAfter": "0", "rem": "", "shifts": ["7-2", "OFF", "7-2", "2-10", "2-10", "OFFᴿ", "7-2", "7-2", "7-2ᴿ", "OFFᴿ", "10-7", "10-7", "10-7", "10-7"]}, {"no": 8, "des": "SN", "name": "MRS. GIGI THOMAS", "boBefore": "2", "boAfter": "1", "rem": "ECMO", "shifts": ["10-7", "SD", "OFFᴿ", "7-2", "2-10ᴿ", "2-10ᴿ", "2-10ᴿ", "OFF", "7-2", "7-2", "7-2", "7-2ᴿ", "OFFᴿ", "2-10"]}, {"no": 9, "des": "SN", "name": "MRS. MARIAMMA THOMAS", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27", "ANNUAL LEAVE 06/12/26 - 14/01/27"]}, {"no": 10, "des": "SN", "name": "MRS. JOSIJA JOSEPH", "boBefore": "0", "boAfter": "0", "rem": "ECMO", "shifts": ["ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27"]}, {"no": 11, "des": "SN", "name": "MRS. ROMELEAN GARANCHON", "boBefore": "3", "boAfter": "2", "rem": "", "shifts": ["OFF", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2ᴿ", "OFFᴿ", "2-10"]}, {"no": 12, "des": "SN", "name": "MRS. REEJA THOMAS", "boBefore": "1", "boAfter": "0", "rem": "DIALYSIS/ECMO", "shifts": ["SD", "2-10ᴿ", "2-10ᴿ", "2-10ᴿ", "OFF", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2ᴿ", "OFFᴿ", "2-10"]}, {"no": 13, "des": "SN", "name": "MRS. REMYA RAJAGOPALAN", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["OFF", "7-2", "7-2", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2"]}, {"no": 14, "des": "SN", "name": "MRS. SMITHA ISAAC VARKEY", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["OFF", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2ᴿ", "7-2", "2-10"]}, {"no": 15, "des": "SN", "name": "MRS. TENSY VARGHESE", "boBefore": "2", "boAfter": "2", "rem": "DIALYSIS", "shifts": ["OFFᴿ", "7-2", "7-2", "7-2", "2-10", "OFFᴿ", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD"]}, {"no": 16, "des": "SN", "name": "MRS. JEENA JACOB", "boBefore": "2", "boAfter": "2", "rem": "", "shifts": ["7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2"]}, {"no": 17, "des": "SN", "name": "MRS. LIJU MARY MATHEW", "boBefore": "1", "boAfter": "1", "rem": "ECMO", "shifts": ["10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "OFF"]}, {"no": 18, "des": "SN", "name": "MRS. SHALY JIJO MATHEW", "boBefore": "2", "boAfter": "2", "rem": "", "shifts": ["2-10", "OFF", "7-2", "7-2", "7-2", "OFFᴿ", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD"]}, {"no": 19, "des": "SN", "name": "MRS. BLETTY P ABRAHAM", "boBefore": "1", "boAfter": "0", "rem": "DIALYSIS/ECMO", "shifts": ["2-10", "2-10", "2-10", "OFF", "7-2", "OFFᴿ", "2-10ᴿ", "2-10", "2-10", "OFF", "7-2", "7-2", "2-10", "OFF"]}, {"no": 20, "des": "SN", "name": "MRS. LINTU GEORGE", "boBefore": "0", "boAfter": "0", "rem": "ECMO", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "2-10", "2-10", "2-10", "OFF", "7-2"]}, {"no": 21, "des": "SN", "name": "MRS. TEENA GEORGE", "boBefore": "1", "boAfter": "0", "rem": "", "shifts": ["7-2", "7-2", "OFF", "2-10", "2-10", "OFFᴿ", "7-2", "7-2", "7-2", "2-10", "OFF", "10-7", "10-7", "10-7"]}, {"no": 22, "des": "SN", "name": "MRS. JENIMOL JOHNSON", "boBefore": "1", "boAfter": "0", "rem": "", "shifts": ["OFF", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "2-10", "OFF", "7-2"]}, {"no": 23, "des": "SN", "name": "MRS. SHINY CYRIAC", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["10-7", "10-7", "10-7", "10-7", "SD", "OFFᴿ", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2"]}, {"no": 24, "des": "SN", "name": "MRS. DHANYA ANN THOMAS", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27"]}, {"no": 25, "des": "SN", "name": "MRS. HEEMALUCY VALTHOOSE", "boBefore": "1", "boAfter": "0", "rem": "ECMO", "shifts": ["10-7", "10-7", "SD", "OFF", "2-10", "OFFᴿ", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2ᴿ", "2-10", "OFFᴿ"]}, {"no": 26, "des": "SN", "name": "MRS. ASHA C MATHEW", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27", "ANNUAL LEAVE 06/12 - 14/01/27"]}, {"no": 27, "des": "SN", "name": "MRS. DINTU LOUIS", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27", "ANNUAL LEAVE 13/12/26 - 21/01/27"]}, {"no": 28, "des": "SN", "name": "MRS. BLESSY SAMUEL", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["7-2", "7-2", "2-10", "2-10", "OFFᴿ", "7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7"]}, {"no": 29, "des": "SN", "name": "MRS. SINI ALIAS", "boBefore": "1", "boAfter": "1", "rem": "ECMO", "shifts": ["7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7"]}, {"no": 30, "des": "SN", "name": "MRS. SARU SARA JACOB", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["10-7", "10-7", "10-7", "10-7", "SD", "OFFᴿ", "7-2", "7-2", "2-10", "OFF", "7-2", "7-2", "7-2", "2-10"]}, {"no": 31, "des": "SN", "name": "MRS. REENA ROY", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["7-2", "7-2", "7-2", "7-2", "2-10", "OFFᴿ", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF"]}, {"no": 32, "des": "SN", "name": "MRS. VINCY DAS", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS/ECMO", "shifts": ["7-2", "7-2", "OFF", "7-2", "7-2", "2-10", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD"]}, {"no": 33, "des": "SN", "name": "MRS. SINDHU PHILIP", "boBefore": "1", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["2-10", "OFF", "7-2", "OFF", "7-2", "7-2", "10-7ᴿ", "10-7", "10-7", "10-7", "10-7", "SD", "OFFᴿ", "7-2"]}, {"no": 34, "des": "SN", "name": "MRS. RENJU RAJU", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["SD", "OFF", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF"]}, {"no": 35, "des": "SN", "name": "MRS. SHERIN C VARGHESE", "boBefore": "0", "boAfter": "0", "rem": "ECMO", "shifts": ["7-2", "7-2", "7-2", "7-2", "2-10", "OFFᴿ", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7"]}, {"no": 36, "des": "SN", "name": "MRS. ANU THOMAS", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27"]}, {"no": 37, "des": "SN", "name": "MRS. VIJAYA BARATHI", "boBefore": "3", "boAfter": "0", "rem": "", "shifts": ["10-7ᴿ", "10-7", "10-7", "10-7", "10-7", "SD", "OFFᴿ", "OFFᴿ", "OFFᴿ", "7-2", "7-2", "2-10", "OFFᴿ", "OFFᴿ"]}, {"no": 38, "des": "SN", "name": "MRS. AJINU V.P.", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2"]}, {"no": 39, "des": "SN", "name": "MRS. DAYANA JOHN", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS/ECMO", "shifts": ["ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27"]}, {"no": 40, "des": "SN", "name": "MRS. ANUMOL SEBASTIAN", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27"]}, {"no": 41, "des": "SN", "name": "MRS. GIBI GEORGE", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["7-2ᴿ", "2-10", "2-10", "2-10", "7-2ᴿ", "OFFᴿ", "7-2", "7-2", "7-2", "2-10", "OFF", "7-2", "10-7", "10-7"]}, {"no": 42, "des": "SN", "name": "MRS. DIANA P VARGHESE", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2"]}, {"no": 43, "des": "SN", "name": "MRS. SARITHA C NAIR", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "10-7", "10-7"]}, {"no": 44, "des": "SN", "name": "MRS. LINTAMOL SCARIA", "boBefore": "2", "boAfter": "1", "rem": "", "shifts": ["SD", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "2-10", "2-10", "2-10", "OFF", "7-2"]}, {"no": 45, "des": "SN", "name": "MR. KIRAN APPUKUTTAN", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["10-7ᴿ", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "2-10", "OFFᴿ", "7-2"]}, {"no": 46, "des": "SN", "name": "MRS. KAWISH PERVIEZ", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["2-10", "2-10", "2-10", "OFF", "7-2ᴿ", "OFFᴿ", "7-2", "7-2", "7-2", "7-2", "2-10", "OFF", "10-7", "10-7"]}, {"no": 47, "des": "SN", "name": "MR. NADIM BACHA", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "OFF", "OFF", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7"]}, {"no": 48, "des": "SN", "name": "MR. QAIS KHAN", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["10-7", "10-7", "10-7", "SD", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "2-10"]}, {"no": 49, "des": "SN", "name": "MR. SUNEEL BHATTI", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27", "ANNUAL LEAVE 20/12/26 - 28/01/27"]}, {"no": 50, "des": "SN", "name": "MR. SHAHZAIB RIAZ", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS/ECMO", "shifts": ["ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "ANNUAL LEAVE 06/12 - 24/12/26", "REP", "7-2", "7-2", "2-10", "2-10", "OFFᴿ", "10-7"]}, {"no": 51, "des": "SN", "name": "MR. WAQAR AHMAD", "boBefore": "2", "boAfter": "2", "rem": "DIALYSIS", "shifts": ["2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2"]}, {"no": 52, "des": "SN", "name": "MR. MUHAMMAD KHALID", "boBefore": "1", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["10-7", "10-7", "SD", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "2-10", "OFF"]}, {"no": 53, "des": "SN", "name": "MR. SUMAIR JOSEPH", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["OFF", "2-10", "2-10", "2-10", "7-2ᴿ", "OFFᴿ", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF"]}, {"no": 54, "des": "SN", "name": "MS. SABA MARGARET", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2ᴿ", "OFFᴿ", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2"]}, {"no": 55, "des": "SN", "name": "MS. SHAZIA HAMEED", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["7-2", "7-2", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "2-10", "2-10", "OFF", "7-2", "10-7"]}, {"no": 56, "des": "SN", "name": "MS. HASINA AKBER", "boBefore": "1", "boAfter": "0", "rem": "", "shifts": ["2-10", "2-10", "OFF", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "OFF", "10-7"]}, {"no": 57, "des": "SN", "name": "MS. HAJRA MEHWISH", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10"]}, {"no": 58, "des": "SN", "name": "MRS. BAKTAWER SHAHZAD", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "2-10"]}, {"no": 59, "des": "SN", "name": "MS. GAZALA KAUSER", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF"]}, {"no": 60, "des": "SN", "name": "MR. ABDUL LATIF ATHAB", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "OFF", "2-10", "2-10", "2-10", "OFF"]}, {"no": 61, "des": "SN", "name": "MRS. MST HASINA KATUN", "boBefore": "0", "boAfter": "0", "rem": "ATC", "shifts": ["10-7", "10-7", "SD", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10"]}, {"no": 62, "des": "SN", "name": "MS. ZARIN TAJ", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2"]}, {"no": 63, "des": "SN", "name": "MS. AFTAB JAHAN", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["SD", "OFF", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10"]}, {"no": 64, "des": "SN", "name": "MS. SABA ISHAQ", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "MATERNITY LEAVE 29/11/26 - 28/12/26", "REP", "7-2", "2-10", "2-10", "2-10"]}, {"no": 65, "des": "SN", "name": "MS. SHAINA ANWAR", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["10-7", "10-7", "10-7", "10-7", "SD", "OFFᴿ", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2"]}, {"no": 66, "des": "SN", "name": "MS. ASMAA SHABIR", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2"]}, {"no": 67, "des": "SN", "name": "MRS. MERCY MUDAVATHIL", "boBefore": "0", "boAfter": "1", "rem": "", "shifts": ["7-2ᴿ", "10-7ᴿ", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2ᴿ", "2-10"]}, {"no": 68, "des": "SN", "name": "MR. ALI HASSAN", "boBefore": "0", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7"]}, {"no": 69, "des": "SN", "name": "MR. MUSAB AZMI", "boBefore": "1", "boAfter": "1", "rem": "DIALYSIS", "shifts": ["2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7"]}, {"no": 70, "des": "SN", "name": "MR. MOSTAFA FOUAD", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF"]}, {"no": 71, "des": "SN", "name": "MRS. JOYCE DCRUZ", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7"]}, {"no": 72, "des": "SN", "name": "MR. EMAD MILAD", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["10-7", "10-7", "SD", "OFF", "7-2", "2-10", "2-10", "2-10", "OFF", "2-10", "2-10", "7-2ᴿ", "OFFᴿ", "OFFᴿ"]}, {"no": 73, "des": "SN", "name": "MR. KEROLLOS ATEF", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "2-10", "OFFᴿ", "10-7ᴿ", "10-7"]}, {"no": 74, "des": "SN", "name": "MRS. VINEETHA RAJAN", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["7-2", "2-10", "OFF", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2"]}, {"no": 75, "des": "SN", "name": "MR. BAIJU VARGHESE", "boBefore": "1", "boAfter": "0", "rem": "DIALYSIS", "shifts": ["OFF", "7-2", "2-10", "2-10", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "7-2ᴿ", "OFFᴿ", "OFFᴿ"]}, {"no": 76, "des": "SN", "name": "MRS. JENCY JOHN", "boBefore": "2", "boAfter": "1", "rem": "", "shifts": ["7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "2-10", "OFF"]}, {"no": 77, "des": "SN", "name": "MS. JANCYMOL REJI", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["7-2", "2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF"]}, {"no": 78, "des": "SN", "name": "MR. MOUSTAFA ADEL SOMAIDA", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["7-2", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2"]}, {"no": 79, "des": "SN", "name": "MR. AHMED MOHAMMED", "boBefore": "0", "boAfter": "0", "rem": "", "shifts": ["7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "OFF", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10"]}, {"no": 80, "des": "SN", "name": "MRS. JULIE DAS", "boBefore": "1", "boAfter": "1", "rem": "", "shifts": ["10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2"]}, {"no": 81, "des": "SN", "name": "MRS. LINET CORDIERO", "boBefore": "3", "boAfter": "0", "rem": "", "shifts": ["OFF", "2-10", "2-10", "2-10", "OFFᴿ", "OFFᴿ", "OFFᴿ", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27", "ANNUAL LEAVE 27/12/26 - 04/02/27"]}, {"no": 82, "des": "SN", "name": "MR. TAHIR ALI KHAN", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD"]}, {"no": 83, "des": "SN", "name": "MS. RAHEEQ NAYEF SALEM", "boBefore": "1", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "ANNUAL LEAVE 22/11 - 24/12/26", "REP", "7-2", "7-2", "7-2", "7-2", "OFF", "2-10"]}, {"no": 84, "des": "SN", "name": "MRS. ATHIRA KRISHNAN", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF"]}, {"no": 85, "des": "SN", "name": "MR. MOHAMMED EBRAHIM", "boBefore": "2", "boAfter": "2", "rem": "ORIENTEE", "shifts": ["DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS", "DIALYSIS"]}, {"no": 86, "des": "SN", "name": "MR. AHMED ZAREF", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "2-10", "OFF"]}, {"no": 87, "des": "SN", "name": "MRS. GEETHU SAJU", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["2-10", "OFF", "7-2", "7-2", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "7-2", "7-2"]}, {"no": 88, "des": "SN", "name": "MR. BAKER ALSHIEHAT", "boBefore": "1", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "OFF", "10-7", "10-7", "10-7", "10-7", "10-7", "SD", "OFF", "7-2", "2-10"]}, {"no": 89, "des": "SN", "name": "MR. MUHAMMAD ILYAS", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["2-10", "2-10", "OFF", "7-2", "7-2", "7-2", "7-2", "2-10", "2-10", "2-10", "OFF", "7-2", "7-2", "10-7"]}, {"no": 90, "des": "SN", "name": "MR. KHALED MAMDOUH NAYEF", "boBefore": "0", "boAfter": "0", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF"]}, {"no": 91, "des": "SN", "name": "MRS. JOSNA P. JOSE", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF"]}, {"no": 92, "des": "SN", "name": "MRS. SNEHA SASIKALA", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF"]}, {"no": 93, "des": "SN", "name": "MR. ABHILASH SHIVADASAN", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF"]}, {"no": 94, "des": "SN", "name": "MRS. THAZEELA BUSHRA", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF"]}, {"no": 95, "des": "SN", "name": "MRS. RINTU VARGHESE", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF"]}, {"no": 96, "des": "SN", "name": "MR. PRADEEP THADATHIL", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF"]}, {"no": 97, "des": "SN", "name": "MRS. PRIYA R. KAKKOTHIL", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF"]}, {"no": 98, "des": "SN", "name": "MR. ANISH GOPI", "boBefore": "0", "boAfter": "1", "rem": "ORIENTEE", "shifts": ["7-2", "7-2", "7-2", "7-2", "7-2", "OFF", "OFF", "7-2", "7-2", "7-2", "7-2", "7-2", "7-2", "OFF"]}];
+
+let state = {
+  tab: "staff",
+  search: "",
+  filter: "ALL",
+  selectedStaffNo: null,
+  selectedDayIdx: 0,
+  period: "20/12/2026 – 02/01/2027",
+  dates: DEFAULT_DATES,
+  staff: DEFAULT_STAFF
+};
+
+const STORAGE_KEY = "c4_micu_roster_en_v4_orientee";
+
+function loadSaved() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.staff) && parsed.staff.length) {
+        state.staff = parsed.staff;
+        state.dates = parsed.dates || DEFAULT_DATES;
+        state.period = parsed.period || state.period;
+      }
+    }
+  } catch (e) {}
+}
+
+function saveRoster() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      period: state.period, dates: state.dates, staff: state.staff
+    }));
+  } catch (e) {}
+}
+
+function showToast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2000);
+}
+
+function classifyShift(val) {
+  const s = (val || "").toString().trim().toUpperCase();
+  if (!s) return { type: "OFF", cls: "s-off", label: "-" };
+  if (s.startsWith("7-2") || s === "AM" || s === "M" || s === "REP") return { type: "AM", cls: "s-am", label: s };
+  if (s.startsWith("2-10") || s === "PM" || s === "E") return { type: "PM", cls: "s-pm", label: s };
+  if (s.startsWith("10-7") || s === "N" || s === "NIGHT") return { type: "NT", cls: "s-nt", label: s };
+  if (s.startsWith("OFF")) return { type: "OFF", cls: "s-off", label: s };
+  if (s === "SD") return { type: "SD", cls: "s-sd", label: "SD" };
+  if (s.includes("WORKSHOP")) return { type: "WS", cls: "s-ws", label: s };
+  if (s === "ORIENTEE" || s === "OR") return { type: "ORIENTEE", cls: "s-ws", label: s };
+  return { type: "LEAVE", cls: "s-lv", label: s };
+}
+
+function render() {
+  document.getElementById("periodLabel").textContent = `${state.period} (${state.staff.length} Staff)`;
+  document.querySelectorAll(".tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.tab === state.tab);
+  });
+  const app = document.getElementById("app");
+  if (state.tab === "staff") {
+    if (state.selectedStaffNo !== null) {
+      app.innerHTML = renderStaffDetail();
+      bindDetailEvents();
+    } else {
+      app.innerHTML = renderStaffList();
+      bindListEvents();
+    }
+  } else if (state.tab === "daily") {
+    app.innerHTML = renderDailyView();
+    bindDailyEvents();
+  } else {
+    app.innerHTML = renderSummaryView();
+  }
+}
+
+function renderStaffList() {
+  const q = state.search.trim().toLowerCase();
+  const filtered = state.staff.filter(p => {
+    const matchText = !q || p.name.toLowerCase().includes(q) || String(p.no) === q;
+    if (!matchText) return false;
+    if (state.filter === "ALL") return true;
+    if (state.filter === "ECMO") return (p.rem || "").toUpperCase().includes("ECMO");
+    if (state.filter === "DIALYSIS") return (p.rem || "").toUpperCase().includes("DIALYSIS");
+    if (state.filter === "ORIENTEE") return (p.rem || "").toUpperCase().includes("ORIENTEE");
+    if (state.filter === "LEAVE") return p.shifts.some(s => classifyShift(s).type === "LEAVE");
+    return true;
+  });
+
+  const todayShift = (p) => classifyShift(p.shifts[state.selectedDayIdx] || p.shifts[0]);
+
+  return `
+    <div class="search-box">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="searchInput" placeholder="Search name or #..." value="${state.search}" />
+    </div>
+    <div class="filter-pills">
+      <button class="pill ${state.filter==='ALL'?'active':''}" data-filter="ALL">All (${state.staff.length})</button>
+      <button class="pill ${state.filter==='ECMO'?'active':''}" data-filter="ECMO">ECMO</button>
+      <button class="pill ${state.filter==='DIALYSIS'?'active':''}" data-filter="DIALYSIS">Dialysis</button>
+      <button class="pill ${state.filter==='ORIENTEE'?'active':''}" data-filter="ORIENTEE">Orientee</button>
+      <button class="pill ${state.filter==='LEAVE'?'active':''}" data-filter="LEAVE">On Leave</button>
+    </div>
+    <div class="staff-list">
+      ${filtered.map(p => {
+        const sh = todayShift(p);
+        return `
+          <div class="staff-card" data-no="${p.no}">
+            <div class="staff-left">
+              <div class="staff-no">${p.no}</div>
+              <div class="staff-info">
+                <div class="staff-name">${p.name}</div>
+                <div class="staff-meta">
+                  <span class="tag">${p.des || "SN"}</span>
+                  ${p.rem ? `<span class="tag spec">${p.rem}</span>` : ""}
+                  ${p.boAfter !== "" ? `<span class="tag">B.O: ${p.boAfter}</span>` : ""}
+                </div>
+              </div>
+            </div>
+            <span class="shift-badge ${sh.cls}" title="${sh.label}">${sh.label}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function renderStaffDetail() {
+  const p = state.staff.find(x => x.no === state.selectedStaffNo);
+  if (!p) { state.selectedStaffNo = null; return renderStaffList(); }
+  let am = 0, pm = 0, nt = 0, off = 0;
+  p.shifts.forEach(s => {
+    const t = classifyShift(s).type;
+    if (t === "AM") am++;
+    else if (t === "PM") pm++;
+    else if (t === "NT") nt++;
+    else if (t === "OFF" || t === "SD") off++;
+  });
+  return `
+    <button class="back-btn" id="backToList">← Back</button>
+    <div class="detail-header">
+      <div class="detail-name">#${p.no} · ${p.name}</div>
+      <div class="staff-meta">
+        <span class="tag">${p.des || "SN"}</span>
+        ${p.rem ? `<span class="tag spec">${p.rem}</span>` : ""}
+        ${p.boBefore !== "" ? `<span class="tag">Prev B.O: ${p.boBefore}</span>` : ""}
+        ${p.boAfter !== "" ? `<span class="tag">Rem B.O: ${p.boAfter}</span>` : ""}
+      </div>
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-val" style="color:var(--am-text)">${am}</div><div class="stat-lbl">AM / REP</div></div>
+        <div class="stat-box"><div class="stat-val" style="color:var(--pm-text)">${pm}</div><div class="stat-lbl">PM (2-10)</div></div>
+        <div class="stat-box"><div class="stat-val" style="color:var(--nt-text)">${nt}</div><div class="stat-lbl">Night (10-7)</div></div>
+        <div class="stat-box"><div class="stat-val">${off}</div><div class="stat-lbl">OFF / SD</div></div>
+      </div>
+    </div>
+    <div class="days-grid">
+      ${state.dates.map((d, idx) => {
+        const sh = classifyShift(p.shifts[idx]);
+        return `
+          <div class="day-card">
+            <div>
+              <div class="day-date">${d.day} ${d.date}</div>
+              <div class="day-sub">D${idx + 1}</div>
+            </div>
+            <span class="shift-badge ${sh.cls}" title="${sh.label}">${sh.label}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+    <div class="action-bar">
+      <button class="btn-secondary" id="copyRosterBtn">📋 Copy</button>
+      <button class="btn-primary" id="waRosterBtn">📲 WhatsApp</button>
+    </div>
+  `;
+}
+
+function buildPersonText(p) {
+  return [
+    `*C4 MICU Duty Roster (${state.period})*`,
+    `*#${p.no} - ${p.name}* (${p.des || "SN"})`,
+    p.rem ? `Specialty: ${p.rem}` : "",
+    "--------------------",
+    ...state.dates.map((d, i) => `${d.day} ${d.date}: *${p.shifts[i] || "-"}*`),
+    "--------------------",
+    p.boAfter !== "" ? `Remaining B.O: ${p.boAfter}` : ""
+  ].filter(Boolean).join("\n");
+}
+
+function renderDailyView() {
+  const idx = state.selectedDayIdx;
+  const groups = { AM: [], PM: [], NT: [], OFF: [], LEAVE: [] };
+  const orienteeByShift = { AM: [], PM: [], NT: [], OFF: [], LEAVE: [] };
+  let orienteeTotal = 0;
+
+  state.staff.forEach(p => {
+    const raw = p.shifts[idx] || "";
+    const c = classifyShift(raw);
+    const isOrientee = (p.rem || "").toUpperCase().includes("ORIENTEE");
+    const item = { p, label: c.label, isOrientee };
+
+    if (c.type === "AM") groups.AM.push(item);
+    else if (c.type === "PM") groups.PM.push(item);
+    else if (c.type === "NT") groups.NT.push(item);
+    else if (c.type === "OFF" || c.type === "SD" || c.type === "WS") groups.OFF.push(item);
+    else groups.LEAVE.push(item);
+
+    if (isOrientee) {
+      orienteeTotal++;
+      if (c.type === "AM") orienteeByShift.AM.push(item);
+      else if (c.type === "PM") orienteeByShift.PM.push(item);
+      else if (c.type === "NT") orienteeByShift.NT.push(item);
+      else if (c.type === "OFF" || c.type === "SD" || c.type === "WS") orienteeByShift.OFF.push(item);
+      else orienteeByShift.LEAVE.push(item);
+    }
+  });
+
+  const repCount = groups.AM.filter(item => item.label.toUpperCase() === "REP").length;
+  const shortName = (name) => name.replace(/^MRS\.\s*|^MR\.\s*|^MS\.\s*/i, "");
+
+  const renderGroup = (title, colorVar, arr) => `
+    <div class="shift-group">
+      <div class="group-head">
+        <span class="group-title" style="color:${colorVar}">${title}</span>
+        <span class="group-count">${arr.length}</span>
+      </div>
+      <div class="mini-names">
+        ${arr.length ? arr.map(item => `
+          <span class="mini-pill ${item.isOrientee ? 'orientee-pill' : ''}" data-no="${item.p.no}">
+            <strong>#${item.p.no}</strong> ${shortName(item.p.name)}
+            ${item.isOrientee ? `<span class="tag spec" style="margin-left:2px">OR</span>` : ""}
+            ${item.label !== "7-2" && item.label !== "2-10" && item.label !== "10-7" ? `<strong style="color:var(--am-text)">(${item.label})</strong>` : ""}
+          </span>
+        `).join("") : `<span style="font-size:10.5px;color:var(--muted)">None</span>`}
+      </div>
+    </div>
+  `;
+
+  const renderOrienteeShiftRow = (lbl, arr) => `
+    <div style="margin-bottom:6px;padding-bottom:5px;border-bottom:1px dashed #E2D9F3;">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:3px;">
+        <span style="font-size:10.5px;font-weight:700;color:#4A3278;">${lbl}</span>
+        <span class="group-count" style="background:#EFEAF9;color:#4A3278;">${arr.length}</span>
+      </div>
+      <div class="mini-names">
+        ${arr.length ? arr.map(item => `
+          <span class="mini-pill orientee-pill" data-no="${item.p.no}">
+            <strong>#${item.p.no}</strong> ${shortName(item.p.name)}
+            ${item.label !== "7-2" && item.label !== "2-10" && item.label !== "10-7" ? `<strong>(${item.label})</strong>` : ""}
+          </span>
+        `).join("") : `<span style="font-size:10px;color:var(--muted)">None</span>`}
+      </div>
+    </div>
+  `;
+
+  return `
+    <div class="day-selector">
+      ${state.dates.map((d, i) => `
+        <div class="date-chip ${i === idx ? 'active' : ''}" data-day="${i}">
+          <div class="d-day">${d.day}</div>
+          <div class="d-num">${d.date}</div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="shift-group" style="display:flex;align-items:center;justify-content:space-between;padding:7px 10px;background:var(--am-bg);border-color:var(--am-border);">
+      <span style="font-size:11.5px;font-weight:700;color:var(--am-text);">📋 Reporting Staff Today (REP)</span>
+      <span style="font-size:12.5px;font-weight:800;color:var(--am-text);background:#fff;padding:1px 9px;border-radius:8px;border:1px solid var(--am-border);">${repCount}</span>
+    </div>
+    <div class="shift-group orientee-group">
+      <div class="group-head" style="border-bottom-color:#DED6F0;">
+        <span class="group-title" style="color:#4A3278;">🎓 Orientee by Shift (عدد وأسماء)</span>
+        <span class="group-count" style="background:#EFEAF9;color:#4A3278;">Total: ${orienteeTotal}</span>
+      </div>
+      ${renderOrienteeShiftRow("☀️ Morning (7-2 / REP)", orienteeByShift.AM)}
+      ${renderOrienteeShiftRow("🌤️ Evening (2-10)", orienteeByShift.PM)}
+      ${renderOrienteeShiftRow("🌙 Night (10-7)", orienteeByShift.NT)}
+      ${renderOrienteeShiftRow("🏠 OFF / SD / Workshop", orienteeByShift.OFF)}
+      ${orienteeByShift.LEAVE.length ? renderOrienteeShiftRow("✈️ Leaves / Dialysis", orienteeByShift.LEAVE) : ""}
+    </div>
+    ${renderGroup("☀️ Morning (7-2 / REP)", "var(--am-text)", groups.AM)}
+    ${renderGroup("🌤️ Evening (2-10)", "var(--pm-text)", groups.PM)}
+    ${renderGroup("🌙 Night (10-7)", "var(--nt-text)", groups.NT)}
+    ${renderGroup("🏠 OFF / SD / Workshop", "var(--off-text)", groups.OFF)}
+    ${groups.LEAVE.length ? renderGroup("✈️ Leaves / Dialysis", "var(--lv-text)", groups.LEAVE) : ""}
+  `;
+}
+
+function renderSummaryView() {
+  return `
+    <div class="shift-group">
+      <div class="group-head">
+        <span class="group-title">📊 Daily Manpower Summary</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%;border-collapse:collapse;font-size:10.5px;text-align:center">
+          <thead>
+            <tr style="background:var(--bg);border-bottom:1px solid var(--border)">
+              <th style="padding:5px 4px">Day</th>
+              <th style="padding:5px 4px;color:var(--am-text)">AM</th>
+              <th style="padding:5px 4px;color:var(--am-text)">REP</th>
+              <th style="padding:5px 4px;color:var(--pm-text)">PM</th>
+              <th style="padding:5px 4px;color:var(--nt-text)">NT</th>
+              <th style="padding:5px 4px;color:var(--off-text)">OFF/SD</th>
+              <th style="padding:5px 4px;color:#4A3278">OR (AM/PM/NT)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${state.dates.map((d, i) => {
+              let am=0, rep=0, pm=0, nt=0, off=0, orAm=0, orPm=0, orNt=0;
+              state.staff.forEach(p => {
+                const raw = (p.shifts[i] || "").toString().trim().toUpperCase();
+                const t = classifyShift(raw).type;
+                const isOr = (p.rem || "").toUpperCase().includes("ORIENTEE");
+                if (t==="AM") { am++; if (raw === "REP") rep++; if (isOr) orAm++; }
+                else if (t==="PM") { pm++; if (isOr) orPm++; }
+                else if (t==="NT") { nt++; if (isOr) orNt++; }
+                else off++;
+              });
+              return `
+                <tr style="border-bottom:1px solid var(--border)">
+                  <td style="padding:5px 4px;font-weight:700">${d.day} ${d.date}</td>
+                  <td style="padding:5px 4px;font-weight:700;color:var(--am-text)">${am}</td>
+                  <td style="padding:5px 4px;font-weight:700;color:var(--am-text)">${rep}</td>
+                  <td style="padding:5px 4px;font-weight:700;color:var(--pm-text)">${pm}</td>
+                  <td style="padding:5px 4px;font-weight:700;color:var(--nt-text)">${nt}</td>
+                  <td style="padding:5px 4px;color:var(--muted)">${off}</td>
+                  <td style="padding:5px 4px;font-weight:700;color:#4A3278">${orAm}/${orPm}/${orNt}</td>
+                </tr>
+              `;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function bindListEvents() {
+  const inp = document.getElementById("searchInput");
+  if (inp) {
+    inp.addEventListener("input", e => {
+      state.search = e.target.value;
+      render();
+      const newInp = document.getElementById("searchInput");
+      newInp.focus();
+      newInp.setSelectionRange(state.search.length, state.search.length);
+    });
+  }
+  document.querySelectorAll(".pill").forEach(btn => {
+    btn.addEventListener("click", () => { state.filter = btn.dataset.filter; render(); });
+  });
+  document.querySelectorAll(".staff-card").forEach(card => {
+    card.addEventListener("click", () => {
+      state.selectedStaffNo = Number(card.dataset.no);
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+}
+
+function bindDetailEvents() {
+  const back = document.getElementById("backToList");
+  if (back) back.addEventListener("click", () => { state.selectedStaffNo = null; render(); });
+  const p = state.staff.find(x => x.no === state.selectedStaffNo);
+  const copyBtn = document.getElementById("copyRosterBtn");
+  if (copyBtn && p) {
+    copyBtn.addEventListener("click", () => { navigator.clipboard.writeText(buildPersonText(p)); showToast("Copied roster"); });
+  }
+  const waBtn = document.getElementById("waRosterBtn");
+  if (waBtn && p) {
+    waBtn.addEventListener("click", () => { window.open("https://wa.me/?text=" + encodeURIComponent(buildPersonText(p)), "_blank"); });
+  }
+}
+
+function bindDailyEvents() {
+  document.querySelectorAll(".date-chip").forEach(chip => {
+    chip.addEventListener("click", () => { state.selectedDayIdx = Number(chip.dataset.day); render(); });
+  });
+  document.querySelectorAll(".mini-pill").forEach(pill => {
+    pill.addEventListener("click", () => {
+      state.selectedStaffNo = Number(pill.dataset.no);
+      state.tab = "staff";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+}
+
+document.querySelectorAll(".tab-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    state.tab = btn.dataset.tab;
+    if (state.tab !== "staff") state.selectedStaffNo = null;
+    render();
+  });
+});
+
+document.getElementById("excelInput").addEventListener("change", function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = function(evt) {
+    try {
+      const wb = XLSX.read(evt.target.result, { type: "array" });
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      const merges = ws["!merges"] || [];
+      const range = XLSX.utils.decode_range(ws["!ref"]);
+      const grid = [];
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        const row = [];
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          row.push(ws[addr] ? String(ws[addr].v).trim() : "");
+        }
+        grid.push(row);
+      }
+      merges.forEach(m => {
+        const val = grid[m.s.r]?.[m.s.c] || "";
+        if (!val) return;
+        for (let r = m.s.r; r <= m.e.r; r++) {
+          for (let c = m.s.c; c <= m.e.c; c++) { if (grid[r]) grid[r][c] = val; }
+        }
+      });
+      let headerRowIdx = grid.findIndex(r => r.some(cell => /^NAMES?$/i.test(cell)));
+      if (headerRowIdx === -1) headerRowIdx = 3;
+      const headerRow = grid[headerRowIdx];
+      const nameCol = headerRow.findIndex(c => /^NAMES?$/i.test(c));
+      const noCol = headerRow.findIndex(c => /^NO\.?$/i.test(c));
+      const desCol = headerRow.findIndex(c => /^DES$/i.test(c));
+      const remCol = headerRow.findIndex(c => /^REMARKS/i.test(c));
+      const dayNamesRow = grid[headerRowIdx] || [];
+      const dayNumsRow = grid[headerRowIdx + 1] || [];
+      let dateCols = [];
+      for (let c = (nameCol >= 0 ? nameCol + 1 : 3); c < dayNumsRow.length; c++) {
+        const dNum = dayNumsRow[c];
+        const dDay = dayNamesRow[c];
+        if (/^\d{1,2}$/.test(dNum) && /^(SUN|MON|TUE|WED|THU|FRI|SAT)/i.test(dDay)) {
+          dateCols.push({ col: c, day: dDay.toUpperCase().slice(0,3), date: dNum.padStart(2, "0") });
+        }
+      }
+      if (dateCols.length === 0) { showToast("Could not detect date columns"); return; }
+      const firstDateCol = dateCols[0].col;
+      const lastDateCol = dateCols[dateCols.length - 1].col;
+      const parsedStaff = [];
+      for (let r = headerRowIdx + 2; r < grid.length; r++) {
+        const row = grid[r];
+        const rawName = row[nameCol >= 0 ? nameCol : 2] || "";
+        if (!rawName || /TOTAL STAFF|PREPARED BY|APPROVED BY/i.test(rawName)) continue;
+        const noVal = noCol >= 0 ? parseInt(row[noCol], 10) : parsedStaff.length + 1;
+        parsedStaff.push({
+          no: isNaN(noVal) ? parsedStaff.length + 1 : noVal,
+          des: desCol >= 0 ? (row[desCol] || "SN") : "SN",
+          name: rawName,
+          boBefore: firstDateCol - 1 > nameCol ? (row[firstDateCol - 1] || "") : "",
+          boAfter: lastDateCol + 1 < row.length ? (row[lastDateCol + 1] || "") : "",
+          rem: remCol >= 0 ? (row[remCol] || "") : "",
+          shifts: dateCols.map(dc => row[dc.col] || "")
+        });
+      }
+      if (parsedStaff.length > 0) {
+        state.staff = parsedStaff;
+        state.dates = dateCols.map(d => ({ day: d.day, date: d.date }));
+        state.period = file.name.replace(/\.[^/.]+$/, "");
+        state.selectedStaffNo = null;
+        state.selectedDayIdx = 0;
+        saveRoster();
+        render();
+        showToast(`Loaded ${parsedStaff.length} staff`);
+      } else showToast("No valid staff rows found");
+    } catch (err) { showToast("Error reading file"); }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+function downloadSelf() {
+  const docHtml = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([docHtml], { type: "text/html;charset=utf-8" }));
+  a.download = "c4-micu-roster-compact-v4-ios.html";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  showToast("Downloading...");
+}
+
+// iOS-safe startup: always boot from embedded data first (ignore stale/blocked localStorage)
+try {
+  render();
+} catch (err) {
+  const appEl = document.getElementById("app");
+  if (appEl) {
+    appEl.innerHTML = `<div style="background:#FDF0EE;border:1px solid #F2CECA;color:#8E352E;padding:12px;border-radius:10px;font-size:12px;">
+      <strong>Error loading roster:</strong><br>${String(err && err.message ? err.message : err)}
+    </div>`;
+  }
+}
+</script>
+</body></html>
